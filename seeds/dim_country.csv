@@ -1,0 +1,51 @@
+country_code,country_name,region,is_regulated_market,default_currency
+GB,United Kingdom,Europe,true,GBP
+DE,Germany,Europe,true,EUR
+AU,Australia,Asia Pacific,true,AUD
+CA,Canada,Americas,true,CAD
+SE,Sweden,Europe,true,SEK
+DK,Denmark,Europe,true,DKK
+FI,Finland,Europe,true,EUR
+NO,Norway,Europe,true,NOK
+IE,Ireland,Europe,true,EUR
+NL,Netherlands,Europe,true,EUR
+BE,Belgium,Europe,true,EUR
+IT,Italy,Europe,true,EUR
+ES,Spain,Europe,true,EUR
+PT,Portugal,Europe,true,EUR
+AT,Austria,Europe,true,EUR
+CH,Switzerland,Europe,true,CHF
+PL,Poland,Europe,true,PLN
+RO,Romania,Europe,true,RON
+CZ,Czech Republic,Europe,true,CZK
+HU,Hungary,Europe,true,HUF
+GR,Greece,Europe,true,EUR
+HR,Croatia,Europe,true,EUR
+BG,Bulgaria,Europe,true,BGN
+SK,Slovakia,Europe,true,EUR
+SI,Slovenia,Europe,true,EUR
+MT,Malta,Europe,true,EUR
+CY,Cyprus,Europe,true,EUR
+EE,Estonia,Europe,true,EUR
+LV,Latvia,Europe,true,EUR
+LT,Lithuania,Europe,true,EUR
+LU,Luxembourg,Europe,true,EUR
+NZ,New Zealand,Asia Pacific,true,NZD
+MX,Mexico,Americas,true,MXN
+BR,Brazil,Americas,true,BRL
+AR,Argentina,Americas,false,ARS
+CO,Colombia,Americas,true,COP
+CL,Chile,Americas,true,CLP
+PE,Peru,Americas,false,PEN
+JP,Japan,Asia Pacific,false,JPY
+KR,South Korea,Asia Pacific,false,KRW
+IN,India,Asia Pacific,false,INR
+SG,Singapore,Asia Pacific,true,SGD
+HK,Hong Kong,Asia Pacific,false,HKD
+ZA,South Africa,Africa,false,ZAR
+NG,Nigeria,Africa,false,NGN
+KE,Kenya,Africa,false,KES
+GH,Ghana,Africa,false,GHS
+TZ,Tanzania,Africa,false,TZS
+UG,Uganda,Africa,false,UGX
+TH,Thailand,Asia Pacific,false,THB

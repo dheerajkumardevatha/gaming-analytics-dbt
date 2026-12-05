@@ -1,0 +1,490 @@
+version: 2
+
+# =============================================================================
+# schema.yml — Column descriptions and tests for all models
+# Covers: staging, intermediate, and marts layers
+# =============================================================================
+
+# ─────────────────────────────────────────────────────────────────────────────
+# STAGING
+# ─────────────────────────────────────────────────────────────────────────────
+
+models:
+  - name: stg_player_transactions
+    description: >
+      Cleaned and standardised player transaction events. One row per
+      non-voided transaction. Covers stakes, wins, deposits, withdrawals,
+      and bonus credits/debits. All amounts are available in both local
+      currency and EUR-normalised form.
+    config:
+      tags: ["staging", "daily"]
+    columns:
+      - name: transaction_id
+        description: Unique identifier for the transaction event.
+        tests:
+          - not_null
+          - unique
+
+      - name: player_id
+        description: Player who initiated the transaction.
+        tests:
+          - not_null
+
+      - name: session_id
+        description: Session in which the transaction occurred. Null for deposits not tied to a session.
+
+      - name: transaction_timestamp
+        description: UTC timestamp when the transaction was processed.
+        tests:
+          - not_null
+
+      - name: transaction_date
+        description: UTC date of the transaction. Derived from transaction_timestamp.
+        tests:
+          - not_null
+
+      - name: transaction_type
+        description: "Type of transaction."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['stake', 'win', 'deposit', 'withdrawal', 'bonus_credit', 'bonus_debit',
+                       'deposit_submitted', 'deposit_processing']
+
+      - name: product_type
+        description: "Gaming product."
+        tests:
+          - accepted_values:
+              values: ['casino', 'sports', 'poker', 'bingo', 'virtual']
+
+      - name: amount_eur
+        description: Transaction amount normalised to EUR.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1000000
+              row_condition: "transaction_type in ('stake','win','deposit','withdrawal')"
+
+      - name: currency_code
+        description: ISO 4217 currency code.
+        tests:
+          - not_null
+
+      - name: brand
+        description: Operator brand.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['betmgm', 'ladbrokes', 'coral', 'bwin', 'partypoker']
+
+      - name: platform
+        description: "Channel."
+        tests:
+          - accepted_values:
+              values: ['web', 'ios', 'android', 'retail']
+
+      - name: is_free_bet
+        description: Whether the stake used a free bet bonus.
+        tests:
+          - not_null
+
+      - name: is_voided
+        description: >
+          Whether this transaction was voided. This column should always be
+          false in this model — voided transactions are filtered in staging.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [false]
+
+  - name: stg_sessions
+    description: >
+      Standardised session records. One row per session. Sessions without
+      a session_end_timestamp (abrupt disconnects) are retained with null
+      duration_seconds.
+    config:
+      tags: ["staging", "daily"]
+    columns:
+      - name: session_id
+        description: Unique session identifier.
+        tests:
+          - not_null
+          - unique
+
+      - name: player_id
+        description: Player who owned the session.
+        tests:
+          - not_null
+
+      - name: session_date
+        description: UTC date the session started.
+        tests:
+          - not_null
+
+      - name: session_start_timestamp
+        description: UTC timestamp when the session started.
+        tests:
+          - not_null
+
+      - name: duration_seconds
+        description: >
+          Session duration in seconds. Null when the session end timestamp
+          is missing (abnormal termination). Can be negative if events arrive
+          out of order — flag these downstream.
+
+      - name: platform
+        description: "Platform."
+        tests:
+          - accepted_values:
+              values: ['web', 'ios', 'android', 'retail']
+
+  - name: stg_player_logins
+    description: >
+      Standardised login attempt events. One row per attempt, including
+      failed attempts. The player_id is null for attempts that did not
+      reach the authenticated step.
+    config:
+      tags: ["staging", "daily"]
+    columns:
+      - name: login_attempt_id
+        description: Unique identifier for the login attempt.
+        tests:
+          - not_null
+          - unique
+
+      - name: login_date
+        description: Date of the login attempt.
+        tests:
+          - not_null
+
+      - name: funnel_step
+        description: Furthest funnel step reached.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['initiated', 'challenged', 'authenticated', 'session_started']
+
+      - name: auth_method
+        description: Authentication method used.
+        tests:
+          - accepted_values:
+              values: ['password', 'sso_google', 'sso_apple', 'biometric', 'magic_link']
+
+      - name: login_success
+        description: Whether the login attempt succeeded.
+        tests:
+          - not_null
+
+      - name: platform
+        description: "Platform."
+        tests:
+          - accepted_values:
+              values: ['web', 'ios', 'android']
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MARTS / FINANCE
+# ─────────────────────────────────────────────────────────────────────────────
+
+  - name: fct_ggr_daily
+    description: >
+      Daily GGR fact table aggregated to brand × product_type × country_code ×
+      platform. The primary table for finance P&L reporting and GGR dashboards.
+      GGR = real-money stakes - wins. Free bet stakes excluded by default.
+    config:
+      tags: ["mart", "finance", "daily"]
+    columns:
+      - name: ggr_daily_sk
+        description: Surrogate key — hash of date, brand, product, country, platform.
+        tests:
+          - not_null
+          - unique
+
+      - name: transaction_date
+        description: Date of the GGR activity.
+        tests:
+          - not_null
+
+      - name: brand
+        description: Operator brand.
+        tests:
+          - not_null
+
+      - name: product_type
+        description: Gaming product type.
+        tests:
+          - not_null
+
+      - name: country_code
+        description: ISO 3166-1 alpha-2 country code.
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_country')
+              field: country_code
+
+      - name: total_stake_eur
+        description: Total real-money stakes in EUR.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: total_win_eur
+        description: Total wins paid out in EUR.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: ggr_eur
+        description: >
+          Gross Gaming Revenue in EUR. Can be negative on high-jackpot days.
+          Use is_negative_ggr_day to filter these out for trend analysis.
+
+      - name: hold_pct
+        description: >
+          Hold percentage: GGR / Stakes × 100. Null when stakes are zero.
+          Benchmarks: sports 5–8%, casino slots 3–5%.
+
+      - name: active_players
+        description: Distinct players who placed at least one bet on this date.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: total_bets
+        description: Total number of bets placed.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: is_negative_ggr_day
+        description: >
+          Flag indicating GGR is negative for this grain on this day.
+          Expected for high-jackpot or promotional days. Use to filter
+          anomalies in trend charts.
+
+  - name: dim_player_segment
+    description: >
+      Current player value tier and behavioural segment based on trailing
+      90-day activity. Rebuilt daily. Used by CRM, VIP management, and
+      bonus budgeting.
+    config:
+      tags: ["mart", "finance", "daily"]
+    columns:
+      - name: player_sk
+        description: Surrogate key for the player.
+        tests:
+          - not_null
+          - unique
+
+      - name: player_id
+        description: Natural player identifier.
+        tests:
+          - not_null
+          - unique
+
+      - name: player_segment
+        description: >
+          Current value segment based on 90-day GGR and activity.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['vip', 'high_value', 'mid_value', 'low_value', 'lapsed', 'inactive']
+
+      - name: ggr_eur_90d
+        description: Player's GGR contribution in the last 90 days.
+        tests:
+          - not_null
+
+      - name: active_days_90d
+        description: Number of days with betting activity in the last 90 days.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 90
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MARTS / PRODUCT
+# ─────────────────────────────────────────────────────────────────────────────
+
+  - name: fct_login_funnel
+    description: >
+      Daily login funnel table aggregated to brand × platform × country ×
+      auth_method. Shows step-level conversion from initiated to session_started.
+      Used by product and authentication engineering teams.
+    config:
+      tags: ["mart", "product", "daily"]
+    columns:
+      - name: login_funnel_sk
+        description: Surrogate key — hash of date, brand, platform, country, auth_method.
+        tests:
+          - not_null
+          - unique
+
+      - name: login_date
+        description: Date of the login activity.
+        tests:
+          - not_null
+
+      - name: initiated_count
+        description: Total login attempts initiated.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: session_started_count
+        description: >
+          Login attempts that reached the session_started step (successful logins).
+        tests:
+          - not_null
+
+      - name: overall_conversion_pct
+        description: >
+          End-to-end conversion rate: session_started / initiated × 100.
+          Null when initiated_count is zero.
+
+      - name: platform
+        description: Platform the login was attempted from.
+        tests:
+          - not_null
+
+  - name: fct_deposit_funnel
+    description: >
+      Daily deposit funnel table aggregated to brand × platform × country ×
+      payment_method. Tracks conversion from deposit initiation to confirmation.
+    config:
+      tags: ["mart", "product", "daily"]
+    columns:
+      - name: deposit_funnel_sk
+        description: Surrogate key.
+        tests:
+          - not_null
+          - unique
+
+      - name: event_date
+        description: Date of the deposit funnel activity.
+        tests:
+          - not_null
+
+      - name: deposits_initiated
+        description: Number of deposit flows started.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: deposits_confirmed
+        description: Number of deposits that completed successfully.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: initiated_to_confirmed_pct
+        description: >
+          End-to-end deposit conversion rate. Industry benchmark: 70–85%.
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MARTS / RETENTION
+# ─────────────────────────────────────────────────────────────────────────────
+
+  - name: fct_player_retention_cohort
+    description: >
+      Cohort retention rates at D1, D7, D14, D30, D60, D90 by cohort month,
+      brand, and country. Players are cohorted by their first real-money
+      transaction month. Rates are null until the cohort has had sufficient
+      time to mature (see is_dX_complete flags).
+    config:
+      tags: ["mart", "retention", "daily"]
+    columns:
+      - name: cohort_sk
+        description: Surrogate key — hash of cohort_month, brand, country.
+        tests:
+          - not_null
+          - unique
+
+      - name: cohort_month
+        description: First transaction month of players in this cohort (truncated to month).
+        tests:
+          - not_null
+
+      - name: cohort_size
+        description: Total number of players in this cohort.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 1
+
+      - name: retention_rate_d1
+        description: >
+          Percentage of cohort players who returned to bet on day 1.
+          Null if the cohort has not yet reached D1 maturity.
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 100
+              row_condition: "retention_rate_d1 is not null"
+
+      - name: retention_rate_d30
+        description: >
+          Percentage of cohort players who returned to bet in the D15–D30
+          window. Null if cohort has not yet reached D30 maturity.
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 100
+              row_condition: "retention_rate_d30 is not null"
+
+      - name: is_d30_complete
+        description: Whether enough time has passed for D30 retention to be calculable.
+        tests:
+          - not_null
+
+  - name: fct_churn_signals
+    description: >
+      Rolling churn propensity signals per player as of the latest model run.
+      Rules-based signals derived from recency, frequency, and stake trends.
+      Used by CRM for re-engagement campaign targeting.
+    config:
+      tags: ["mart", "retention", "daily"]
+    columns:
+      - name: churn_signal_sk
+        description: Surrogate key for the player's churn signal record.
+        tests:
+          - not_null
+          - unique
+
+      - name: player_id
+        description: Player identifier.
+        tests:
+          - not_null
+          - unique
+
+      - name: churn_risk_band
+        description: >
+          Churn risk category based on recency and activity trend signals.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['healthy', 'low', 'medium', 'high', 'churned']
+
+      - name: days_since_last_bet
+        description: Days since the player last placed a bet.
+        tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+
+      - name: stake_last_30d
+        description: Total real-money stake in the last 30 days.
+        tests:
+          - not_null

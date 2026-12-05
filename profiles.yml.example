@@ -1,0 +1,53 @@
+# Copy this file to ~/.dbt/profiles.yml and fill in your credentials.
+# Never commit the actual profiles.yml to source control.
+
+gaming_analytics:
+  target: dev
+  outputs:
+
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"       # e.g. xy12345.eu-west-1
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: externalbrowser                        # SSO — no password stored
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'ANALYST_ROLE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'ANALYTICS_DEV') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'TRANSFORM_XS') }}"
+      schema: dbt_dev                                       # personal dev schema
+      threads: 4
+      client_session_keep_alive: false
+      query_tag: "dbt_dev"
+
+    staging:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: externalbrowser
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_STAGING_ROLE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'ANALYTICS_STAGING') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'TRANSFORM_S') }}"
+      schema: dbt_staging
+      threads: 8
+      client_session_keep_alive: false
+      query_tag: "dbt_staging"
+
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: externalbrowser
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'DBT_PROD_ROLE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'ANALYTICS') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'TRANSFORM_M') }}"
+      schema: dbt_prod
+      threads: 16
+      client_session_keep_alive: false
+      query_tag: "dbt_prod"
+
+# Environment variable setup (add to your shell profile or CI secrets):
+#
+#   export SNOWFLAKE_ACCOUNT="xy12345.eu-west-1"
+#   export SNOWFLAKE_USER="your.name@company.com"
+#   export SNOWFLAKE_ROLE="ANALYST_ROLE"
+#   export SNOWFLAKE_DATABASE="ANALYTICS_DEV"
+#   export SNOWFLAKE_WAREHOUSE="TRANSFORM_XS"

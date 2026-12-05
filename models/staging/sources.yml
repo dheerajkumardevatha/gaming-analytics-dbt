@@ -1,0 +1,155 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Raw source tables loaded by the ingestion pipeline into Snowflake.
+      These tables are append-only logs from the transactional systems.
+      Do not query these directly in analysis — use the staging models instead.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW') }}"
+    schema: gaming
+    loader: fivetran
+    loaded_at_field: _loaded_at
+
+    freshness:
+      warn_after: {count: 12, period: hour}
+      error_after: {count: 24, period: hour}
+
+    tables:
+      - name: player_transactions
+        description: >
+          All financial transaction events for players: stakes, wins, deposits,
+          withdrawals, and bonus credits/debits. One row per transaction event.
+          Voided transactions are present in this table but filtered in staging.
+        columns:
+          - name: transaction_id
+            description: Unique identifier for the transaction event.
+          - name: player_id
+            description: Identifier of the player who initiated the transaction.
+          - name: session_id
+            description: Session in which the transaction occurred. May be null for deposits.
+          - name: transaction_timestamp
+            description: UTC timestamp when the transaction was processed.
+          - name: transaction_type
+            description: "Type of transaction: stake, win, deposit, withdrawal, bonus_credit, bonus_debit."
+          - name: product_type
+            description: "Product the transaction belongs to: casino, sports, poker, bingo, virtual."
+          - name: amount_local_currency
+            description: Transaction amount in the player's local currency.
+          - name: currency_code
+            description: ISO 4217 currency code.
+          - name: amount_eur
+            description: Transaction amount normalised to EUR using the mid-market FX rate on transaction date.
+          - name: is_free_bet
+            description: Whether the stake was funded by a free bet bonus (0/1).
+          - name: is_voided
+            description: Whether the transaction was subsequently voided by the operator (0/1).
+          - name: is_cashout
+            description: Whether this is a cashout settlement (0/1).
+          - name: brand
+            description: "Operator brand: betmgm, ladbrokes, coral, bwin, partypoker."
+          - name: country_code
+            description: ISO 3166-1 alpha-2 country code of the player.
+          - name: platform
+            description: "Channel: web, ios, android, retail."
+          - name: _loaded_at
+            description: Timestamp when the row was loaded into the raw table by the ingestion pipeline.
+
+      - name: player_sessions
+        description: >
+          Session lifecycle events for players. Each row represents the start and
+          end state of one session. Sessions that ended abnormally (disconnect,
+          technical error) may have null session_end_timestamp.
+        columns:
+          - name: session_id
+            description: Unique identifier for the session.
+          - name: player_id
+            description: Player who owned the session.
+          - name: session_start_timestamp
+            description: UTC timestamp when the session started.
+          - name: session_end_timestamp
+            description: UTC timestamp when the session ended. Null if session terminated abnormally.
+          - name: session_end_reason
+            description: "How the session ended: user_logout, timeout, forced_logout, technical_error."
+          - name: product_type
+            description: Primary product accessed in the session.
+          - name: platform
+            description: "Platform: web, ios, android."
+          - name: country_code
+            description: Player's country code.
+          - name: brand
+            description: Operator brand.
+          - name: device_type
+            description: "Device category: mobile, tablet, desktop."
+          - name: page_views
+            description: Number of page views in the session.
+          - name: bets_placed
+            description: Number of bets placed during the session.
+          - name: deposits_initiated
+            description: Number of deposit flows started in the session.
+          - name: _loaded_at
+            description: Ingestion timestamp.
+
+      - name: player_logins
+        description: >
+          Login attempt events, including failed attempts. Each row is one login
+          attempt and records the furthest funnel step reached.
+        columns:
+          - name: login_attempt_id
+            description: Unique identifier for the login attempt.
+          - name: player_id
+            description: Player ID. Null for attempts that did not authenticate.
+          - name: device_fingerprint
+            description: Device fingerprint hash.
+          - name: login_timestamp
+            description: UTC timestamp of the login attempt.
+          - name: funnel_step
+            description: "Furthest step reached: initiated, challenged, authenticated, session_started."
+          - name: login_success
+            description: Whether the login attempt ultimately succeeded (0/1).
+          - name: failure_reason
+            description: "Reason for failure if applicable: wrong_password, account_locked, mfa_timeout, 2fa_failed, captcha_failed, rate_limited."
+          - name: auth_method
+            description: "Authentication method used: password, sso_google, sso_apple, biometric, magic_link."
+          - name: platform
+            description: "Platform: web, ios, android."
+          - name: country_code
+            description: Player's country code.
+          - name: brand
+            description: Operator brand.
+          - name: device_type
+            description: "Device category: mobile, tablet, desktop."
+          - name: os_name
+            description: Operating system name.
+          - name: browser_name
+            description: Browser name (null for native apps).
+          - name: time_to_authenticate_seconds
+            description: Seconds from login initiation to authentication. Null if authentication was not reached.
+          - name: is_new_device
+            description: Whether the device fingerprint is new for this player (0/1).
+          - name: is_suspicious_ip
+            description: Whether the IP was flagged by the fraud system (0/1).
+          - name: _loaded_at
+            description: Ingestion timestamp.
+
+      - name: player_registrations
+        description: >
+          Player account creation events. One row per registered player.
+          Used to establish cohort acquisition dates.
+        columns:
+          - name: player_id
+            description: Unique player identifier. Matches player_id in all other tables.
+          - name: registration_timestamp
+            description: UTC timestamp when the player completed registration.
+          - name: acquisition_channel
+            description: "Marketing channel that drove the registration: organic, paid_search, affiliate, email, social."
+          - name: brand
+            description: Brand on which the player registered.
+          - name: country_code
+            description: Player's country code at registration.
+          - name: age_band
+            description: "Age band for privacy-safe segmentation: 18-24, 25-34, 35-44, 45-54, 55+."
+          - name: kyc_verified_timestamp
+            description: UTC timestamp when KYC verification was completed. Null until verified.
+          - name: _loaded_at
+            description: Ingestion timestamp.
